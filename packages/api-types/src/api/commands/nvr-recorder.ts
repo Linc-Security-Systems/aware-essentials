@@ -7,7 +7,12 @@ export const sMountStreamCommand = z.object({
   params: z.object({
     camera: sDeviceParam,
     streamId: sStreamId,
+    /** Where the stream's footage is recorded from. */
     rtspUrl: z.string().nonempty(),
+    /** Where the stream's thumbnails are taken from. Absent means `rtspUrl`. */
+    thumbnailsRtspUrl: z.string().nonempty().optional(),
+    /** Where the stream's motion is measured from. Absent means `rtspUrl`. */
+    motionRtspUrl: z.string().nonempty().optional(),
     retentionHours: z.number().int().positive().optional(),
     prebufferSeconds: z.number().int().nonnegative().optional(),
     /** Whether the stream should be recording once mounted. Absent means true. */
