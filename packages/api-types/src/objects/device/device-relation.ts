@@ -123,8 +123,27 @@ export const sStreamRecorderSettings = z.object({
    * recorder's own `isRecording` state says whether it actually is.
    */
   enabled: z.boolean().optional(),
+  /*
+   * The keys below are planned by the platform for its own recorder only.
+   * Frigate's and Milestone's bindings are read in by discovery and never
+   * carry them.
+   */
+  /**
+   * The recorder storage this stream records into: footage, thumbnails and
+   * motion stats kept together. Absent: a new storage. It stays when
+   * `enabled` is false, so recording again continues the same history.
+   */
+  storageId: z.string().nonempty().optional(),
+  /** Stream the thumbnails are taken from. Absent: the recorded stream. */
+  thumbnailsStreamId: z.string().nonempty().optional(),
+  /** Stream the motion stats are taken from. Absent: the recorded stream. */
+  motionStreamId: z.string().nonempty().optional(),
 });
 
+/**
+ * Keyed by the recorded stream. Which sensor that is follows from the
+ * camera's config (`sensors` on its `is` relation).
+ */
 export const sRecordingRelationData = z.object({
   streams: z.record(z.string(), sStreamRecorderSettings),
 });

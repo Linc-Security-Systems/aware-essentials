@@ -45,6 +45,51 @@ export type CameraSpecs = z.infer<typeof sCameraSpecs>;
 // CONFIG
 
 /**
+ * One lens of the camera (a thermal camera has a visible and a thermal one)
+ * and the streams it produces. The id is issued by whoever creates the
+ * sensor, usually the client while building a plan, and only has to be
+ * unique within its camera.
+ */
+export const sCameraSensor = z.object({
+  id: z.string().nonempty(),
+  name: z.string().nonempty(),
+  /** Ids of streams in the camera's specs. */
+  streamIds: z.array(z.string().nonempty()),
+});
+
+/** Sensor ids are unique and a stream belongs to at most one sensor. */
+export const sCameraSensors = z
+  .array(sCameraSensor)
+  .min(1)
+  .superRefine((sensors, ctx) => {
+    const sensorIds = new Set<string>();
+    const owners = new Map<string, string>();
+    sensors.forEach((sensor, index) => {
+      if (sensorIds.has(sensor.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Sensor id ${sensor.id} is used more than once`,
+          path: [index, 'id'],
+        });
+      }
+      sensorIds.add(sensor.id);
+      sensor.streamIds.forEach((streamId, streamIndex) => {
+        const owner = owners.get(streamId);
+        if (owner !== undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Stream ${streamId} already belongs to sensor ${owner}`,
+            path: [index, 'streamIds', streamIndex],
+          });
+        }
+        owners.set(streamId, sensor.id);
+      });
+    });
+  });
+
+export type CameraSensor = z.infer<typeof sCameraSensor>;
+
+/**
  * What we WANT for the camera as a whole, carried on its own `is` relation.
  *
  * Specs describe what a camera is (discovery may rewrite them) and state
@@ -56,6 +101,14 @@ export type CameraSpecs = z.infer<typeof sCameraSpecs>;
 export const sCameraConfig = z.object({
   /** Privacy mode on: feed hidden, streams unmounted, recording paused. */
   privacyMode: z.boolean(),
+  /** How the camera's streams are split across its lenses. */
+  sensors: sCameraSensors,
+  /** Streams offered in live view. */
+  liveStreamIds: z.array(z.string().nonempty()),
+  /** Stream live view opens with. Unmanaged: the specs' `defaultStreamId`. */
+  defaultStreamId: z.string().nonempty(),
+  /** Unmanaged: the specs' `autoSwitchStreams`. */
+  autoSwitchStreams: z.boolean(),
 });
 
 export type CameraConfig = z.infer<typeof sCameraConfig>;
