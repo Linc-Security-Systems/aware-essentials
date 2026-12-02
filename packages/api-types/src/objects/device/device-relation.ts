@@ -141,7 +141,10 @@ export const sSensorRecorderSettings = z.object({
   storageId: z.string().nonempty().optional(),
 });
 
-/** Keyed by the camera's sensor id: one entry per recorded sensor. */
+/**
+ * Keyed by the camera's sensor id: one entry per recorded sensor. A camera
+ * whose sensors are unmanaged has one, `DEFAULT_SENSOR_ID`.
+ */
 export const sRecordingRelationData = z.object({
   sensors: z.record(z.string(), sSensorRecorderSettings),
 });
