@@ -77,6 +77,19 @@ export const sStreamId = z.string().nonempty();
 
 export type StreamId = z.infer<typeof sStreamId>;
 
+/**
+ * A stream of the camera, or one of its sensors. If the camera has a stream
+ * with this id, it is that stream (and, for recording and media, the sensor it
+ * belongs to); otherwise it is the sensor with this id.
+ */
+export const sStreamOrSensorId = z
+  .string()
+  .nonempty()
+  .describe('A stream of the camera, or one of its sensors');
+
+/** The id the platform gives a recorder storage. */
+export const sStorageId = z.string().nonempty();
+
 export const sNotificationSeverity = z.enum(['info', 'warning', 'critical']);
 
 export type NotificationSeverity = z.infer<typeof sNotificationSeverity>;

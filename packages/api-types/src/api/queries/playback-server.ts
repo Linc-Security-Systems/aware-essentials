@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sStreamOrSensorId } from '../../primitives';
 
 // QUERIES
 
@@ -10,7 +11,7 @@ export const sGetPlaybackSessionsArgs = z.object({});
 
 export const sPlaybackSessionCameraRef = z.object({
   cameraId: z.string().nonempty(),
-  streamId: z.string().nonempty(),
+  streamId: sStreamOrSensorId,
 });
 
 export const sPlaybackSessionItem = z.object({

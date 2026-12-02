@@ -15,6 +15,9 @@ export const sPermissionId = z.union([
   z.literal('camera:assign').describe('Assign adjacent cameras to devices'),
   z.literal('camera:detection').describe('Enable/Disable camera detections'),
   z.literal('camera:record').describe('Control camera recording'),
+  z
+    .literal('camera:purge-footage')
+    .describe('Permanently delete recorded footage'),
   //Preset
   z.literal('preset:read').describe('Use camera presets'),
   z.literal('preset:update').describe('Update presets'),

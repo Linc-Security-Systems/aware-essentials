@@ -1,5 +1,5 @@
 // {
-//     "streamId": "60d0d4ba-a90b-4a00-9ceb-b05838f81651-3632e728-5481-4f2f-8bb8-0e78dfff1a22",
+//     "streamId": "3632e728-5481-4f2f-8bb8-0e78dfff1a22",
 //     "from": 1786355101000,
 //     "to": 1786527901000,
 //     "bucketMs": 34560,
@@ -36,6 +36,7 @@ export const sStreamMotionStatsSample = z.object({
 });
 
 export const sStreamMotionStats = z.object({
+  /** The `streamId` the stats were asked with: a stream or a sensor. */
   streamId: z.string(),
   from: z.number().int().nonnegative(),
   to: z.number().int().nonnegative(),

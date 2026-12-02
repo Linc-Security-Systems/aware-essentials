@@ -114,41 +114,39 @@ export type DeviceRelationSide = z.infer<typeof sDeviceRelationSide>;
 
 // RECORDING RELATION DATA
 
-export const sStreamRecorderSettings = z.object({
+/** How one sensor of the camera is recorded. */
+export const sSensorRecorderSettings = z.object({
+  /** The sensor's stream that is recorded. */
+  recordingStreamId: z.string().nonempty(),
+  /** The sensor's stream thumbnails are taken from. Absent: the recorded stream. */
+  thumbnailsStreamId: z.string().nonempty().optional(),
+  /** The sensor's stream motion stats are taken from. Absent: the recorded stream. */
+  motionStreamId: z.string().nonempty().optional(),
   retentionHours: z.number().int().positive().optional(),
   prebufferSeconds: z.number().int().nonnegative().optional(),
   /**
-   * Whether we WANT this stream recorded. Absent means true, which is what
-   * every binding written before this key existed has always meant; the
-   * recorder's own `isRecording` state says whether it actually is.
+   * Whether we WANT this sensor recorded. Absent means true. Set by the
+   * camera's start-recording and stop-recording commands as well as by
+   * configuration; the recorder's own `isRecording` state says whether it
+   * actually is.
    */
   enabled: z.boolean().optional(),
-  /*
-   * The keys below are planned by the platform for its own recorder only.
-   * Frigate's and Milestone's bindings are read in by discovery and never
-   * carry them.
-   */
   /**
-   * The recorder storage this stream records into: footage, thumbnails and
-   * motion stats kept together. Absent: a new storage. It stays when
-   * `enabled` is false, so recording again continues the same history.
+   * The recorder storage this sensor records into: footage, thumbnails and
+   * motion stats kept together. Its id is given by the platform; the recorder
+   * keeps the storage under it. It stays when `enabled` is false, so
+   * recording again continues the same history. Absent when the recorder
+   * does not keep storages the platform names.
    */
   storageId: z.string().nonempty().optional(),
-  /** Stream the thumbnails are taken from. Absent: the recorded stream. */
-  thumbnailsStreamId: z.string().nonempty().optional(),
-  /** Stream the motion stats are taken from. Absent: the recorded stream. */
-  motionStreamId: z.string().nonempty().optional(),
 });
 
-/**
- * Keyed by the recorded stream. Which sensor that is follows from the
- * camera's config (`sensors` on its `is` relation).
- */
+/** Keyed by the camera's sensor id: one entry per recorded sensor. */
 export const sRecordingRelationData = z.object({
-  streams: z.record(z.string(), sStreamRecorderSettings),
+  sensors: z.record(z.string(), sSensorRecorderSettings),
 });
 
-export type StreamRecorderSettings = z.infer<typeof sStreamRecorderSettings>;
+export type SensorRecorderSettings = z.infer<typeof sSensorRecorderSettings>;
 
 export type RecordingRelationData = z.infer<typeof sRecordingRelationData>;
 

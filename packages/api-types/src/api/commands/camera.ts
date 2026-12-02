@@ -1,4 +1,8 @@
-import { sCameraPresetInfo, sPresetId } from '../../primitives';
+import {
+  sCameraPresetInfo,
+  sPresetId,
+  sStreamOrSensorId,
+} from '../../primitives';
 import { z } from 'zod';
 
 export const isPtzParams = (
@@ -130,6 +134,39 @@ export type CameraDisableDetectionCommand = z.infer<
   typeof sCameraDisableDetectionCommand
 >;
 
+/**
+ * Wants the named sensor (or the sensor of the named stream) recorded: sets
+ * its desired recording on, which lasts, like the switch in configuration.
+ * Whoever records the sensor carries it out.
+ */
+export const sCameraStartRecordingCommand = z.object({
+  command: z.literal('camera.start-recording'),
+  params: z.object({
+    streamId: sStreamOrSensorId,
+  }),
+});
+
+export type CameraStartRecordingCommand = z.infer<
+  typeof sCameraStartRecordingCommand
+>;
+
+/**
+ * Wants the named sensor (or the sensor of the named stream) not recorded:
+ * sets its desired recording off, which lasts, like the switch in
+ * configuration. The sensor keeps its storage. Whoever records the sensor
+ * carries it out.
+ */
+export const sCameraStopRecordingCommand = z.object({
+  command: z.literal('camera.stop-recording'),
+  params: z.object({
+    streamId: sStreamOrSensorId,
+  }),
+});
+
+export type CameraStopRecordingCommand = z.infer<
+  typeof sCameraStopRecordingCommand
+>;
+
 export const cameraCommands = {
   'camera.ptz-set': sCameraPtzSetCommand,
   'camera.ptz-move': sCameraPtzMoveCommand,
@@ -142,6 +179,8 @@ export const cameraCommands = {
   'camera.ptz-end-move': sCameraPtzEndMoveCommand,
   'camera.enable-detection': sCameraEnableDetectionCommand,
   'camera.disable-detection': sCameraDisableDetectionCommand,
+  'camera.start-recording': sCameraStartRecordingCommand,
+  'camera.stop-recording': sCameraStopRecordingCommand,
 } as const;
 
 export type CameraCommand =
@@ -155,4 +194,6 @@ export type CameraCommand =
   | CameraPtzBeginMoveCommand
   | CameraPtzEndMoveCommand
   | CameraEnableDetectionCommand
-  | CameraDisableDetectionCommand;
+  | CameraDisableDetectionCommand
+  | CameraStartRecordingCommand
+  | CameraStopRecordingCommand;

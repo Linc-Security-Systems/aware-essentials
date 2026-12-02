@@ -1,4 +1,4 @@
-import { sDeviceParam } from '../../primitives';
+import { sDeviceParam, sStreamOrSensorId } from '../../primitives';
 import { z } from 'zod';
 
 // A playback session is named by its caller, so the same name can be
@@ -12,7 +12,7 @@ export const sPlaybackSessionId = z
 
 export const sPlaybackSessionCamera = z.object({
   camera: sDeviceParam,
-  streamId: z.string().nonempty(),
+  streamId: sStreamOrSensorId,
 });
 
 export type PlaybackSessionCamera = z.infer<typeof sPlaybackSessionCamera>;

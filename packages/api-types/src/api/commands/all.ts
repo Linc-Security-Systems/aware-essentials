@@ -90,6 +90,14 @@ export const commandDescriptions: Record<
     description: 'Camera Disable Detection',
     permission: 'camera:detection',
   },
+  'camera.start-recording': {
+    description: 'Camera Start Recording',
+    permission: 'camera:record',
+  },
+  'camera.stop-recording': {
+    description: 'Camera Stop Recording',
+    permission: 'camera:record',
+  },
   'door.unlock': { description: 'Door Unlock', permission: 'door:lock' },
   'door.lock': { description: 'Door Lock', permission: 'door:lock' },
   'door.release': { description: 'Door Release', permission: 'door:release' },
@@ -201,21 +209,17 @@ export const commandDescriptions: Record<
     description: 'Playback Server Seek',
     permission: 'camera:playback',
   },
-  'nvr-recorder.start-recording': {
-    description: 'NVR Recorder Start Recording',
+  'nvr-recorder.mount': {
+    description: 'NVR Recorder Mount',
     permission: 'camera:record',
   },
-  'nvr-recorder.stop-recording': {
-    description: 'NVR Recorder Stop Recording',
+  'nvr-recorder.unmount': {
+    description: 'NVR Recorder Unmount',
     permission: 'camera:record',
   },
-  'nvr-recorder.mount-stream': {
-    description: 'NVR Recorder Mount Stream',
-    permission: 'camera:record',
-  },
-  'nvr-recorder.unmount-stream': {
-    description: 'NVR Recorder Unmount Stream',
-    permission: 'camera:record',
+  'nvr-recorder.purge': {
+    description: 'NVR Recorder Purge Storage',
+    permission: 'camera:purge-footage',
   },
   'nvr-analytics-server.set-stream-analytics': {
     description: 'Configure Stream Analytics',

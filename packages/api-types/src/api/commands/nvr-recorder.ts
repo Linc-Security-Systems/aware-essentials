@@ -1,66 +1,69 @@
 import { z } from 'zod';
-import { sDeviceParam, sStreamId } from '../../primitives';
+import { sStorageId } from '../../primitives';
 
 // COMMANDS
-export const sMountStreamCommand = z.object({
-  command: z.literal('nvr-recorder.mount-stream'),
+
+/**
+ * PRIVATE: sent only by the platform (the camera planner) to its own
+ * recorder, to give a storage its sources. The recorder creates the storage
+ * under this id if it does not have it yet. Not public API: not for
+ * integrators, macros or automation rules.
+ */
+export const sMountCommand = z.object({
+  command: z.literal('nvr-recorder.mount'),
   params: z.object({
-    camera: sDeviceParam,
-    streamId: sStreamId,
-    /** Where the stream's footage is recorded from. */
+    storageId: sStorageId,
+    /** Where the storage's footage is recorded from. */
     rtspUrl: z.string().nonempty(),
-    /** Where the stream's thumbnails are taken from. Absent means `rtspUrl`. */
+    /** Where its thumbnails are taken from. Absent means `rtspUrl`. */
     thumbnailsRtspUrl: z.string().nonempty().optional(),
-    /** Where the stream's motion is measured from. Absent means `rtspUrl`. */
+    /** Where its motion is measured from. Absent means `rtspUrl`. */
     motionRtspUrl: z.string().nonempty().optional(),
     retentionHours: z.number().int().positive().optional(),
     prebufferSeconds: z.number().int().nonnegative().optional(),
-    /** Whether the stream should be recording once mounted. Absent means true. */
+    /** Whether it should be recording once mounted. Absent means true. */
     isRecording: z.boolean().optional(),
   }),
 });
 
-export type MountStreamCommand = z.infer<typeof sMountStreamCommand>;
+export type MountCommand = z.infer<typeof sMountCommand>;
 
-export const sUnmountStreamCommand = z.object({
-  command: z.literal('nvr-recorder.unmount-stream'),
+/**
+ * PRIVATE: sent only by the platform (the camera planner) to its own
+ * recorder. Takes the storage's sources away; the storage stays on the
+ * recorder with its footage until it is purged. Not public API: not for
+ * integrators, macros or automation rules.
+ */
+export const sUnmountCommand = z.object({
+  command: z.literal('nvr-recorder.unmount'),
   params: z.object({
-    camera: sDeviceParam,
-    streamId: sStreamId,
+    storageId: sStorageId,
   }),
 });
 
-export type UnmountStreamCommand = z.infer<typeof sUnmountStreamCommand>;
+export type UnmountCommand = z.infer<typeof sUnmountCommand>;
 
-export const sStartRecordingCommand = z.object({
-  command: z.literal('nvr-recorder.start-recording'),
+/**
+ * Deletes an unmounted storage, with its footage, thumbnails and motion
+ * stats, for good. Sent to the recorder, only when a user explicitly asks;
+ * not for macros or automation rules.
+ */
+export const sPurgeStorageCommand = z.object({
+  command: z.literal('nvr-recorder.purge'),
   params: z.object({
-    camera: sDeviceParam,
-    streamId: sStreamId,
+    storageId: sStorageId,
   }),
 });
 
-export type StartRecordingCommand = z.infer<typeof sStartRecordingCommand>;
-
-export const sStopRecordingCommand = z.object({
-  command: z.literal('nvr-recorder.stop-recording'),
-  params: z.object({
-    camera: sDeviceParam,
-    streamId: sStreamId,
-  }),
-});
-
-export type StopRecordingCommand = z.infer<typeof sStopRecordingCommand>;
+export type PurgeStorageCommand = z.infer<typeof sPurgeStorageCommand>;
 
 export type NvrRecorderCommand =
-  | StartRecordingCommand
-  | StopRecordingCommand
-  | MountStreamCommand
-  | UnmountStreamCommand;
+  | MountCommand
+  | UnmountCommand
+  | PurgeStorageCommand;
 
 export const nvrRecorderCommandSchemas = {
-  'nvr-recorder.start-recording': sStartRecordingCommand,
-  'nvr-recorder.stop-recording': sStopRecordingCommand,
-  'nvr-recorder.mount-stream': sMountStreamCommand,
-  'nvr-recorder.unmount-stream': sUnmountStreamCommand,
+  'nvr-recorder.mount': sMountCommand,
+  'nvr-recorder.unmount': sUnmountCommand,
+  'nvr-recorder.purge': sPurgeStorageCommand,
 } as const;

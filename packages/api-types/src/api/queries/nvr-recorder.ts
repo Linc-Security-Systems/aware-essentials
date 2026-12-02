@@ -1,111 +1,62 @@
-import { sDeviceParam, sFileResponse } from '../../primitives';
 import { z } from 'zod';
-import { sRecordingSequence } from '../rest/media';
-import { sStreamMotionStats } from '../../motion';
+import { sStorageId } from '../../primitives';
 
 // QUERIES
+//
+// The recorded media queries (recordings, motion stats, preview, latest
+// frame) are asked of the camera; see camera.ts.
 
-// -- Recordings by Time Range
+// -- Storages
 
-export const QUERY_RECORDINGS_BY_TIME_RANGE = 'cctv:recordings-by-time-range';
+export const QUERY_RECORDER_STORAGES = 'cctv:recorder-storages';
 
-export const sRecordingsByTimeRangeArgs = z.object({
-  device: sDeviceParam,
-  streamId: z.string().nonempty(),
-  timeFrom: z.number(),
-  timeTo: z.number(),
+export const sRecorderStoragesArgs = z.object({});
+
+/**
+ * One storage the recorder keeps. Which sensor it belongs to, if any, is not
+ * the recorder's to know: the platform's bindings say that.
+ */
+export const sRecorderStorage = z.object({
+  id: sStorageId,
+  /** Has sources. Only an unmounted storage can be purged. */
+  mounted: z.boolean(),
+  isRecording: z.boolean(),
+  /** Oldest footage kept, epoch milliseconds. Null when there is none. */
+  head: z.number().nullable(),
+  /** Newest footage kept, epoch milliseconds. Null when there is none. */
+  tail: z.number().nullable(),
+  /** Bytes stored. */
+  totalSize: z.number().nullable(),
+  /** Length of footage stored, milliseconds. */
+  totalLengthMs: z.number().nullable(),
 });
 
-export const sRecordingsResponse = z.array(sRecordingSequence);
+/** Every storage the recorder keeps, mounted or not. */
+export const sRecorderStoragesResponse = z.array(sRecorderStorage);
 
-export type RecordingsByTimeRangeArgs = z.infer<
-  typeof sRecordingsByTimeRangeArgs
+export type RecorderStoragesArgs = z.infer<typeof sRecorderStoragesArgs>;
+
+export type RecorderStorage = z.infer<typeof sRecorderStorage>;
+
+export type RecorderStoragesResponse = z.infer<
+  typeof sRecorderStoragesResponse
 >;
 
-export type RecordingsResponse = z.infer<typeof sRecordingsResponse>;
-
-// -- Motion Stats by Time Range
-
-export const QUERY_MOTION_STATS_BY_TIME_RANGE =
-  'cctv:motion-stats-by-time-range';
-
-export const sMotionStatsByTimeRangeArgs = z.object({
-  device: sDeviceParam,
-  streamId: z.string().nonempty(),
-  timeFrom: z.number(),
-  timeTo: z.number(),
-});
-
-export const sMotionStatsResponse = sStreamMotionStats;
-
-export type MotionStatsByTimeRangeArgs = z.infer<
-  typeof sMotionStatsByTimeRangeArgs
->;
-
-export type MotionStatsResponse = z.infer<typeof sMotionStatsResponse>;
-
-// -- Preview Image
-
-export const QUERY_PREVIEW_IMAGE = 'cctv:preview-image';
-
-export const sPreviewImageArgs = z.object({
-  device: sDeviceParam,
-  streamId: z.string().nonempty(),
-  time: z.number(),
-  height: z.number(),
-});
-
-export const sPreviewImageResponse = sFileResponse;
-
-export type PreviewImageArgs = z.infer<typeof sPreviewImageArgs>;
-
-export type PreviewImageResponse = z.infer<typeof sPreviewImageResponse>;
-
-// -- Camera Latest Frame
-
-export const QUERY_CAMERA_LATEST_FRAME = 'cctv:latest-frame';
-
-export const sCameraLatestFrameArgs = z.object({
-  device: sDeviceParam,
-  streamId: z.string().nonempty(),
-  width: z.number(),
-  height: z.number(),
-});
-
-export const sCameraLatestFrameResponse = sFileResponse;
-
-export type CameraLatestFrameArgs = z.infer<typeof sCameraLatestFrameArgs>;
-
-export type CameraLatestFrameResponse = z.infer<
-  typeof sCameraLatestFrameResponse
->;
-
+// Dictionary of request schemas by query type
 export const nvrRecorderRequestSchemas = {
-  [QUERY_RECORDINGS_BY_TIME_RANGE]: sRecordingsByTimeRangeArgs,
-  [QUERY_MOTION_STATS_BY_TIME_RANGE]: sMotionStatsByTimeRangeArgs,
-  [QUERY_PREVIEW_IMAGE]: sPreviewImageArgs,
-  [QUERY_CAMERA_LATEST_FRAME]: sCameraLatestFrameArgs,
+  [QUERY_RECORDER_STORAGES]: sRecorderStoragesArgs,
 } as const;
 
 // Dictionary of response schemas by query type
 export const nvrRecorderResponseSchemas = {
-  [QUERY_RECORDINGS_BY_TIME_RANGE]: sRecordingsResponse,
-  [QUERY_MOTION_STATS_BY_TIME_RANGE]: sMotionStatsResponse,
-  [QUERY_PREVIEW_IMAGE]: sPreviewImageResponse,
-  [QUERY_CAMERA_LATEST_FRAME]: sCameraLatestFrameResponse,
+  [QUERY_RECORDER_STORAGES]: sRecorderStoragesResponse,
 } as const;
 
 // TypeScript mapping types for requests and responses
 export type NvrRecorderQueryRequestMap = {
-  [QUERY_RECORDINGS_BY_TIME_RANGE]: RecordingsByTimeRangeArgs;
-  [QUERY_MOTION_STATS_BY_TIME_RANGE]: MotionStatsByTimeRangeArgs;
-  [QUERY_PREVIEW_IMAGE]: PreviewImageArgs;
-  [QUERY_CAMERA_LATEST_FRAME]: CameraLatestFrameArgs;
+  [QUERY_RECORDER_STORAGES]: RecorderStoragesArgs;
 };
 
 export type NvrRecorderQueryResponseMap = {
-  [QUERY_RECORDINGS_BY_TIME_RANGE]: RecordingsResponse;
-  [QUERY_MOTION_STATS_BY_TIME_RANGE]: MotionStatsResponse;
-  [QUERY_PREVIEW_IMAGE]: PreviewImageResponse;
-  [QUERY_CAMERA_LATEST_FRAME]: CameraLatestFrameResponse;
+  [QUERY_RECORDER_STORAGES]: RecorderStoragesResponse;
 };

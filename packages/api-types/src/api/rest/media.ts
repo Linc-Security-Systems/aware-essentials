@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { sStreamOrSensorId } from '../../primitives';
 import { sPaginatedQueryResponseOf } from './query';
 import { sStreamMotionStats } from '../../motion';
 
 export const sCreateExportRequest = z.object({
   name: z.string().nonempty(),
   deviceId: z.string().nonempty(),
-  streamId: z.string().nonempty(),
+  streamId: sStreamOrSensorId,
   timeFrom: z.number().nonnegative(),
   timeTo: z.number().nonnegative(),
 });
@@ -23,7 +24,7 @@ export const sRecordingSequence = z.object({
 
 export const sGetRecordingsRequest = z.object({
   deviceId: z.string().nonempty(),
-  streamId: z.string().nonempty(),
+  streamId: sStreamOrSensorId,
   timeFrom: z.number().nonnegative(),
   timeTo: z.number().nonnegative(),
 });
@@ -33,7 +34,7 @@ export const sGetRecordingsResponse =
 
 export const sGetMotionStatsRequest = z.object({
   deviceId: z.string().nonempty(),
-  streamId: z.string().nonempty(),
+  streamId: sStreamOrSensorId,
   timeFrom: z.number().nonnegative(),
   timeTo: z.number().nonnegative(),
 });
@@ -42,6 +43,7 @@ export const sGetMotionStatsResponse = sStreamMotionStats;
 
 export const sGetPreviewImageRequest = z.object({
   deviceId: z.string().nonempty(),
+  streamId: sStreamOrSensorId,
   time: z.number().nonnegative(),
   height: z.number().nonnegative(),
 });
@@ -87,6 +89,7 @@ export const sMediaSearchQueryDto = z
 
 export const sGetLatestFrameRequest = z.object({
   deviceId: z.string().nonempty(),
+  streamId: sStreamOrSensorId,
   width: z.number().nonnegative(),
   height: z.number().nonnegative(),
 });

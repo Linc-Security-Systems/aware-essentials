@@ -1,4 +1,4 @@
-import { sDeviceParam } from '../../primitives';
+import { sDeviceParam, sStreamOrSensorId } from '../../primitives';
 import { z } from 'zod';
 
 // COMMANDS
@@ -7,7 +7,7 @@ export const sStartExportCommand = z.object({
   params: z.object({
     requestId: z.string().nonempty(),
     device: sDeviceParam,
-    streamId: z.string().nonempty(),
+    streamId: sStreamOrSensorId,
     timeFrom: z.number().int().nonnegative(),
     timeTo: z.number().int().nonnegative(),
     name: z.string().nonempty(),
