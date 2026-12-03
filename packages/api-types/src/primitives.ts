@@ -73,6 +73,14 @@ export const sDeviceParam = sDeviceId.or(sAgentDeviceInfo).or(sForeignDeviceId);
 
 export type DeviceParam = z.infer<typeof sDeviceParam>;
 
+/**
+ * A device a request names: its id, or its stable identity `[provider, foreignRef]`.
+ * The pair lets one request name a device it adds, whose id the server assigns.
+ */
+export const sDeviceRef = sDeviceId.or(sForeignDeviceId);
+
+export type DeviceRef = z.infer<typeof sDeviceRef>;
+
 export const sStreamId = z.string().nonempty();
 
 export type StreamId = z.infer<typeof sStreamId>;

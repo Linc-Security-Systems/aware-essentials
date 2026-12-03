@@ -11,6 +11,7 @@ import {
   sChangeset,
   sRelationDeltaDto,
 } from '../../objects';
+import { sDeviceRef } from '../../primitives';
 
 export const sAddDeviceRequest = z.object({
   name: z.string().nonempty(),
@@ -37,18 +38,45 @@ export const sUpdateDeviceRequest = z.object({
   enabled: z.boolean().optional(),
 });
 
+/** Relations of a changeset go in its `relations` list, never under a device. */
+const sNoDeviceRelations = z
+  .never({ error: 'Relations go in the top-level relations list' })
+  .optional();
+
+/** A relation delta whose ends are device references. */
+export const sApplyRelationDelta = z.object({
+  relation: sDeviceRelationDto.extend({
+    leftId: sDeviceRef,
+    rightId: sDeviceRef,
+  }),
+  action: sRelationDeltaDto.shape.action,
+});
+
 /**
  * A set of device changes applied as one changeset: PUT /devices/changes.
  * Validated, planned and committed as one; 202 with the changeset while it
  * is being applied, 409 if any touched device is held by a pending one.
+ *
+ * Every device it names is a reference: an id, or `[provider, foreignRef]`.
+ * References resolve against existing devices plus the ones it adds, so one
+ * request can add devices and relate them. One that matches nothing refuses
+ * the request.
  */
 export const sApplyDeviceChangesRequest = z.object({
-  /** No id: the server assigns one. */
-  added: z.array(sAddDeviceRequest),
-  updated: z.array(sUpdateDeviceRequest),
-  removed: z.array(z.string().nonempty()),
-  /** Both ends by device id. */
-  relations: z.array(sRelationDeltaDto),
+  /** No id: the server assigns one. Named elsewhere in the request by `[provider, foreignRef]`. */
+  added: z.array(
+    sAddDeviceRequest.omit({ relations: true }).extend({
+      relations: sNoDeviceRelations,
+    }),
+  ),
+  updated: z.array(
+    sUpdateDeviceRequest.omit({ relations: true }).extend({
+      id: sDeviceRef,
+      relations: sNoDeviceRelations,
+    }),
+  ),
+  removed: z.array(sDeviceRef),
+  relations: z.array(sApplyRelationDelta),
 });
 
 export const sOverrideDeviceSpecsRequest = z.object({
@@ -91,6 +119,8 @@ export type UpdateDeviceRequest = z.infer<typeof sUpdateDeviceRequest>;
 export type ApplyDeviceChangesRequest = z.infer<
   typeof sApplyDeviceChangesRequest
 >;
+
+export type ApplyRelationDelta = z.infer<typeof sApplyRelationDelta>;
 
 export type OverrideDeviceSpecsRequest = z.infer<
   typeof sOverrideDeviceSpecsRequest
