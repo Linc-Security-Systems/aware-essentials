@@ -4,7 +4,7 @@
     "type": "git",
     "url": "git+https://github.com/Linc-Security-Systems/aware-essentials.git"
   },
-  "version": "2.0.167",
+  "version": "2.0.168",
   "description": "Common types between backend, agent(s) and frontend(s)",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -20,9 +20,12 @@
     "zod": "4.4.3"
   },
   "devDependencies": {
+    "@asyncapi/parser": "^3.6.6",
     "@types/json-schema": "^7.0.15",
     "@typescript-eslint/eslint-plugin": "^8.31.1",
     "@typescript-eslint/parser": "^8.31.1",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "eslint": "^9.26.0",
     "eslint-config-prettier": "^10.1.2",
     "eslint-plugin-import": "^2.31.0",
@@ -30,7 +33,7 @@
     "zod": "4.4.3"
   },
   "scripts": {
-    "build": "tsc && cp package.json dist/",
+    "build": "tsc && cp package.json dist/ && node scripts/generate-asyncapi.mjs",
     "prepare": "yarn run build",
     "lint": "eslint packages --ext .ts,.tsx"
   },
