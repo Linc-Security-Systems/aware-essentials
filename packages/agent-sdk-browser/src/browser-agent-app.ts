@@ -13,6 +13,7 @@ import {
   Agent,
   AgentApp,
   AgentOptions,
+  DistributiveOmit,
   DuplexTransport,
   LoggingDuplexTransport,
   WsJsonEncoder,
@@ -23,7 +24,10 @@ import { PostMessageIframeDuplexTransport } from "./post-message-iframe";
 /* Options                                                          */
 /* ---------------------------------------------------------------- */
 
-export type BrowserAgentAppOptions = Omit<AgentOptions, "transport"> & {
+export type BrowserAgentAppOptions = DistributiveOmit<
+  AgentOptions,
+  "transport"
+> & {
   /**
    * Target origin passed to the default `PostMessageIframeDuplexTransport`.
    * Ignored when a custom `transport` is provided.

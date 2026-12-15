@@ -117,7 +117,7 @@ A dynamic module (`AppModule.forRoot()`) that registers:
 Responsibilities:
 
 1. **WebSocket server** — On module init, attaches a `WebSocketServer` to the underlying HTTP server. Each incoming socket is wrapped in a `WsServerDuplexTransport` and handed to an `InMemoryHub` as a new peer.
-2. **`awaitAgent(agentId, timeoutMs)`** — Subscribes to `hub.messages$` and waits for a `register` message from the expected agent. Validates the message using `getAgentMessageIssues()` from `@awarevue/api-types`, then constructs an `AgentProtocol<'server'>` over the peer's transport and replies with `register-rs`. Returns a `ConnectedAgent` handle containing the protocol, the register payload, and the peer ID.
+2. **`awaitAgent(agentId, timeoutMs)`** — Subscribes to `hub.messages$` and waits for a `register` message from the expected agent. Validates the message using `getAgentMessageIssues()` from `@awarevue/api-types`, then constructs an `AgentProtocol<'server'>` over the peer's transport and replies with `register-rs`. Returns a `ConnectedAgent` handle containing the protocol, the agent's message stream (`messages$`), the register payload, and the peer ID.
 3. **Cleanup** — `close()` shuts down the hub and WebSocket server.
 
 #### Key SDK primitives used
@@ -143,7 +143,12 @@ The central execution engine:
 
 1. **Await agent** — Delegates to `HubService.awaitAgent()`.
 2. **Load & filter scenarios** — Uses `loadScenarios()` and `filterScenarios()` from the loader.
-3. **Select provider** — Picks the first provider from the agent's registration payload. Uses CLI-supplied `--config` if provided, otherwise falls back to the provider's `configDefault`.
+3. **Resolve the target** — `resolveTarget()` (`helpers/target.ts`) reads the registration:
+   - an agent that registers an `instance` is run under its agent ID, which is its device namespace (`style: 'instance'`);
+   - a legacy agent is run under the first key of `providers`, as before (`style: 'legacy'`);
+   - an agent with neither is an error (exit code 1).
+
+   The namespace is sent as `provider` in `start`, `stop` and the other requests. Uses CLI-supplied `--config` if provided, otherwise falls back to the `configDefault` of the instance or provider.
 4. **Execute scenarios sequentially** — For each scenario:
    - Builds a `ScenarioContext` with helper methods.
    - Runs `scenario.run(ctx)` wrapped in a per-scenario timeout.
@@ -156,8 +161,9 @@ The central execution engine:
 | Helper                                            | Description                                                                                                                                                |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `protocol`                                        | Direct access to the `AgentProtocol` for raw send/subscribe.                                                                                               |
-| `registerPayload`                                 | The agent's registration message (providers, capabilities).                                                                                                |
-| `provider` / `config`                             | The chosen provider name and its config object.                                                                                                            |
+| `registerPayload`                                 | The agent's registration message (instance or providers, access control capabilities).                                                                     |
+| `target`                                          | What the run targets: `{ style: 'instance' \| 'legacy', namespace, specs }`. `specs` holds the config specs (`configSchema`, `configDefault`, …).           |
+| `provider` / `config`                             | The namespace (`target.namespace`), sent as `provider` and expected in every message that carries one, and the config object.                             |
 | `log(msg)`                                        | Append a line to the scenario's log section in the report.                                                                                                 |
 | `getReply(payload)`                               | Send a typed request and await its typed reply (promise-based).                                                                                            |
 | `waitForMessage(pred, timeout?)`                  | Wait for the next inbound message matching a predicate.                                                                                                    |
@@ -196,7 +202,7 @@ Scenarios are self-contained files, each default-exporting a `Scenario` object.
 
 | Scenario                        | Tags                | What it verifies                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `register`                      | `core`              | Agent sends a valid registration with ≥ 1 provider, each having a non-empty `title` and valid `configSchema`.                                                                                                                                                                                                                                                                                                               |
+| `register`                      | `core`              | Agent sends a valid registration. Instance agents: `providers` is `{}`, the instance has a non-empty `title` and a `configSchema`, and `accessControlProviders` is keyed by the agent ID; a claim filtering on another namespace is a warning. Legacy agents: ≥ 1 provider, each having a non-empty `title` and valid `configSchema`.                                                                                       |
 | `start-stop`                    | `core`, `lifecycle` | Agent responds correctly to `start` and `stop` commands.                                                                                                                                                                                                                                                                                                                                                                    |
 | `device-discovery`              | `core`, `devices`   | After start, `get-available-devices` returns a well-formed device list.                                                                                                                                                                                                                                                                                                                                                     |
 | `communicates-bad-references`   | `access`            | A `validate-change` with a fabricated reference yields exactly one `BAD_REFERENCE` issue.                                                                                                                                                                                                                                                                                                                                   |
@@ -212,6 +218,12 @@ Scenarios are self-contained files, each default-exporting a `Scenario` object.
 | `person-extra-fields`           | `access`            | Person merges carrying fields outside the schema (credential notes, position, custom fields, whole DTO) are accepted and change nothing else.                                                                                                                                                                                                                                                                               |
 | `partial-merge-without-refs`    | `access`            | A partial merge for an object with no refs creates it from `{ ...original, ...props }`.                                                                                                                                                                                                                                                                                                                                     |
 | `operator-events`               | `doors`             | `--interactive` only: asks the operator for a request-to-exit, a forced door and a card (an unknown card is fine). Checks each event's kind, a token on the card event, a timestamp matching when it happened, and that access events (`door-access`, `reader-auth`) are replayed after a restart; other events not replayed (e.g. a `door-force` derived from live state) are only noted. Steps can be skipped with Enter. |
+| `endpoint-health-references`    | `core`, `capabilities` | Instance agents (legacy: skipped). Records what the agent sends for 15 s after start: every `endpoint-health` names an endpoint declared in `instance.endpoints` or a discovered device of the agent's namespace, and every `invalidate-capabilities` a discovered device of the namespace. Declared endpoints or discovered devices that report no health are warnings (health stays undefined). |
+| `get-capabilities`              | `core`, `capabilities` | Instance agents. Sends `get-capabilities` for the discovered devices (at most 25) while the provider runs: each is answered with a `get-capabilities-rs` matching the schema, or refused with `error-rs` code `NOT_SUPPORTED`. Another error, a timeout or an invalid reply fails. Skipped when every device is refused. |
+| `claims-cover-served-items`     | `core`, `capabilities` | Instance agents. Every event kind and state prop the agent sends for a device, and every command, query, event and state prop the device reports in `get-capabilities`, is claimed for it by an endpoint (filters matched by device type, namespace and `providerMetadata` facets). Commands are not run to find out. `connected` gets no exception: it cannot be claimed, so an instance agent must not send it as state. |
+| `provider-namespace`            | `core`, `capabilities` | All agents. Every `provider` the agent uses is its namespace (agent ID for instance agents, else the providers key): in state, events, trackable updates, invalidations, device health and unregister, in discovered devices and relations, and as the `accessControlProviders` key. |
+
+The `capabilities` scenarios check the capability model of the agent protocol (`@awarevue/api-types`, `src/api/agent-protocol/README.md`). Their checks are pure functions in `helpers/capabilities.ts` (claim filter matching, claimed items per device, health, invalidation and namespace references); `scenarios/capabilities/_utils.ts` runs the agent (`withRunningAgent`), records what it sends (`observeRun`) and asks devices for their capabilities (`queryCapabilities`).
 
 ---
 
@@ -334,6 +346,18 @@ jobs:
 | `0`  | All scenarios passed                               |
 | `1`  | One or more scenarios failed (or connection error) |
 | `2`  | Invalid arguments or configuration error           |
+
+---
+
+## Testing the tester
+
+The checks the scenarios rely on are unit-tested with jest (`src/__tests__/*.spec.ts`, excluded from the build):
+
+```bash
+yarn workspace @awarevue/agent-tester-cli test
+```
+
+`src/__tests__/fake-context.ts` builds a `ScenarioContext` from a register payload, for checks that only read the registration.
 
 ---
 

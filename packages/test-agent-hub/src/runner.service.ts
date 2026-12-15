@@ -27,6 +27,7 @@ import {
   writeJUnitReport,
 } from "./reporter";
 import { DeviceStateStoreImpl } from "./helpers/device-state-store";
+import { AgentTarget, resolveTarget } from "./helpers/target";
 
 // ANSI color codes
 const RESET = "\x1b[0m";
@@ -92,19 +93,16 @@ export class RunnerService {
       return 0;
     }
 
-    // 3. Pick first provider from the agent's registration
-    const providers = Object.keys(agent.registerPayload.providers);
-    if (providers.length === 0) {
-      console.error(`${RED}Error:${RESET} Agent registered with no providers`);
+    // 3. Resolve what to run against: the registered instance (namespace =
+    //    agent ID) or, for legacy agents, the first provider
+    const target = resolveTarget(agent.registerPayload);
+    if ("error" in target) {
+      console.error(`${RED}Error:${RESET} ${target.error}`);
       return 1;
     }
-    const provider = providers[0];
-    const providerSpecs = agent.registerPayload.providers[provider];
-    // Use CLI-provided config, fall back to provider's configDefault
-    const config =
-      this.options.providerConfig ??
-      (providerSpecs.configDefault as Record<string, unknown>) ??
-      {};
+    const provider = target.namespace;
+    // Use CLI-provided config, fall back to the configDefault of the specs
+    const config = this.options.providerConfig ?? target.specs.configDefault;
 
     // 4. Run each scenario sequentially
     const reports: ScenarioReport[] = [];
@@ -128,6 +126,7 @@ export class RunnerService {
         // Build the context for this scenario (fresh state store each time)
         const built = this.buildContext(
           agent,
+          target,
           provider,
           config,
           logs,
@@ -191,6 +190,7 @@ export class RunnerService {
 
   private buildContext(
     agent: ConnectedAgent,
+    target: AgentTarget,
     provider: string,
     config: Record<string, unknown>,
     logs: string[],
@@ -201,14 +201,14 @@ export class RunnerService {
     ctx: ScenarioContext;
     store: DeviceStateStoreImpl;
   } {
-    const { protocol, registerPayload } = agent;
-    const messages$ = (protocol as any).transport.messages$;
+    const { protocol, registerPayload, messages$ } = agent;
     const store = new DeviceStateStoreImpl(messages$, timeoutMs);
     const cleanups: { label: string; fn: () => Promise<void> }[] = [];
 
     const ctx: ScenarioContext = {
       protocol,
       registerPayload,
+      target,
       provider,
       config,
       tags,
@@ -268,8 +268,8 @@ export class RunnerService {
         customTimeout?: number,
       ): Promise<Message<FromAgent>> => {
         return firstValueFrom(
-          (protocol as any).transport.messages$.pipe(
-            filter((msg: Message<FromAgent>) => predicate(msg)),
+          messages$.pipe(
+            filter((msg) => predicate(msg)),
             take(1),
             timeout(customTimeout ?? timeoutMs),
           ),
@@ -282,9 +282,9 @@ export class RunnerService {
         const effectiveTimeout = customTimeout ?? timeoutMs;
         return new Promise<Message<FromAgent>[]>((resolve, reject) => {
           const collected: Message<FromAgent>[] = [];
-          const sub = (protocol as any).transport.messages$
-            .pipe(filter((msg: Message<FromAgent>) => predicate(msg)))
-            .subscribe((msg: Message<FromAgent>) => {
+          const sub = messages$
+            .pipe(filter((msg) => predicate(msg)))
+            .subscribe((msg) => {
               collected.push(msg);
             });
           setTimeout(() => {
@@ -306,7 +306,7 @@ export class RunnerService {
         customTimeout?: number,
       ): Promise<Message<FromAgent>[]> => {
         return firstValueFrom(
-          (protocol as any).transport.messages$.pipe(
+          messages$.pipe(
             scan(
               (
                 acc: { matched: (Message<FromAgent> | null)[] },
@@ -351,8 +351,8 @@ export class RunnerService {
         customTimeout?: number,
       ): Promise<Message<Extract<FromAgent, { kind: K }>>> => {
         return firstValueFrom(
-          (protocol as any).transport.messages$.pipe(
-            filter((msg: Message<FromAgent>) => msg.kind === kind),
+          messages$.pipe(
+            filter((msg) => msg.kind === kind),
             take(1),
             timeout(customTimeout ?? timeoutMs),
             map(

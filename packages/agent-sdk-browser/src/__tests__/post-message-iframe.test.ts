@@ -1,14 +1,18 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { firstValueFrom, take, toArray } from 'rxjs';
-import { PostMessageIframeDuplexTransport } from '../post-message-iframe';
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { firstValueFrom, take, toArray } from "rxjs";
+import { PostMessageIframeDuplexTransport } from "../post-message-iframe";
 
 /* ---------------------------------------------------------------- */
 /* Helpers                                                          */
 /* ---------------------------------------------------------------- */
 
-function dispatchMessage(data: unknown, origin = 'http://host.test', source: Window | null = null) {
+function dispatchMessage(
+  data: unknown,
+  origin = "http://host.test",
+  source: Window | null = null,
+) {
   window.dispatchEvent(
-    new MessageEvent('message', { data, origin, source: source ?? window }),
+    new MessageEvent("message", { data, origin, source: source ?? window }),
   );
 }
 
@@ -16,14 +20,14 @@ function dispatchMessage(data: unknown, origin = 'http://host.test', source: Win
 /* Tests                                                            */
 /* ---------------------------------------------------------------- */
 
-describe('PostMessageIframeDuplexTransport', () => {
+describe("PostMessageIframeDuplexTransport", () => {
   let postMessageSpy: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     postMessageSpy = vi.fn();
-    vi.spyOn(window, 'parent', 'get').mockReturnValue(
-      { postMessage: postMessageSpy } as unknown as Window,
-    );
+    vi.spyOn(window, "parent", "get").mockReturnValue({
+      postMessage: postMessageSpy,
+    } as unknown as Window);
   });
 
   afterEach(() => {
@@ -32,120 +36,125 @@ describe('PostMessageIframeDuplexTransport', () => {
 
   /* -- messages$ ------------------------------------------------- */
 
-  it('delivers string messages from window message events', async () => {
+  it("delivers string messages from window message events", async () => {
     const transport = new PostMessageIframeDuplexTransport();
 
     const received = firstValueFrom(transport.messages$.pipe(take(1)));
-    dispatchMessage('hello');
+    dispatchMessage("hello");
 
-    expect(await received).toBe('hello');
+    expect(await received).toBe("hello");
     transport.close();
   });
 
-  it('delivers multiple messages in order', async () => {
+  it("delivers multiple messages in order", async () => {
     const transport = new PostMessageIframeDuplexTransport();
 
-    const received = firstValueFrom(transport.messages$.pipe(take(2), toArray()));
-    dispatchMessage('first');
-    dispatchMessage('second');
+    const received = firstValueFrom(
+      transport.messages$.pipe(take(2), toArray()),
+    );
+    dispatchMessage("first");
+    dispatchMessage("second");
 
-    expect(await received).toEqual(['first', 'second']);
+    expect(await received).toEqual(["first", "second"]);
     transport.close();
   });
 
-  it('ignores non-string message data', () => {
+  it("ignores non-string message data", () => {
     const transport = new PostMessageIframeDuplexTransport();
     const received: string[] = [];
     const sub = transport.messages$.subscribe((m) => received.push(m));
 
-    dispatchMessage({ not: 'a string' });
+    dispatchMessage({ not: "a string" });
     dispatchMessage(42);
-    dispatchMessage('valid');
+    dispatchMessage("valid");
 
-    expect(received).toEqual(['valid']);
+    expect(received).toEqual(["valid"]);
     sub.unsubscribe();
     transport.close();
   });
 
   /* -- origin filtering ------------------------------------------ */
 
-  it('accepts messages from any origin when targetOrigin is * (default)', () => {
+  it("accepts messages from any origin when targetOrigin is * (default)", () => {
     const transport = new PostMessageIframeDuplexTransport();
     const received: string[] = [];
     const sub = transport.messages$.subscribe((m) => received.push(m));
 
-    dispatchMessage('msg-a', 'http://host-a.test');
-    dispatchMessage('msg-b', 'http://host-b.test');
+    dispatchMessage("msg-a", "http://host-a.test");
+    dispatchMessage("msg-b", "http://host-b.test");
 
-    expect(received).toEqual(['msg-a', 'msg-b']);
+    expect(received).toEqual(["msg-a", "msg-b"]);
     sub.unsubscribe();
     transport.close();
   });
 
-  it('filters out messages from wrong origins when targetOrigin is set', () => {
+  it("filters out messages from wrong origins when targetOrigin is set", () => {
     const transport = new PostMessageIframeDuplexTransport({
-      targetOrigin: 'http://host.test',
+      targetOrigin: "http://host.test",
     });
     const received: string[] = [];
     const sub = transport.messages$.subscribe((m) => received.push(m));
 
-    dispatchMessage('wrong', 'http://evil.test');
-    dispatchMessage('correct', 'http://host.test');
+    dispatchMessage("wrong", "http://evil.test");
+    dispatchMessage("correct", "http://host.test");
 
-    expect(received).toEqual(['correct']);
+    expect(received).toEqual(["correct"]);
     sub.unsubscribe();
     transport.close();
   });
 
   /* -- send() ---------------------------------------------------- */
 
-  it('calls window.parent.postMessage with message and default targetOrigin *', () => {
+  it("calls window.parent.postMessage with message and default targetOrigin *", () => {
     const transport = new PostMessageIframeDuplexTransport();
-    transport.send('outbound');
+    transport.send("outbound");
 
     expect(postMessageSpy).toHaveBeenCalledOnce();
-    expect(postMessageSpy).toHaveBeenCalledWith('outbound', '*');
+    expect(postMessageSpy).toHaveBeenCalledWith("outbound", "*");
     transport.close();
   });
 
-  it('uses configured targetOrigin when sending', () => {
+  it("uses configured targetOrigin when sending", () => {
     const transport = new PostMessageIframeDuplexTransport({
-      targetOrigin: 'https://app.example.com',
+      targetOrigin: "https://app.example.com",
     });
-    transport.send('secure-msg');
+    transport.send("secure-msg");
 
-    expect(postMessageSpy).toHaveBeenCalledWith('secure-msg', 'https://app.example.com');
+    expect(postMessageSpy).toHaveBeenCalledWith(
+      "secure-msg",
+      "https://app.example.com",
+    );
     transport.close();
   });
 
   /* -- connected$ and close() ------------------------------------ */
 
-  it('starts with connected$ = true', async () => {
+  it("starts with connected$ = true", async () => {
     const transport = new PostMessageIframeDuplexTransport();
     const value = await firstValueFrom(transport.connected$);
     expect(value).toBe(true);
     transport.close();
   });
 
-  it('emits false on connected$ after close()', async () => {
+  it("emits false on connected$ after close()", async () => {
     const transport = new PostMessageIframeDuplexTransport();
     const values = firstValueFrom(transport.connected$.pipe(toArray()));
     transport.close();
     expect(await values).toContain(false);
   });
 
-  it('stops delivering messages after close()', () => {
+  it("stops delivering messages after close()", () => {
     const transport = new PostMessageIframeDuplexTransport();
     const received: string[] = [];
     transport.messages$.subscribe((m) => received.push(m));
 
     transport.close();
-    dispatchMessage('after-close');
+    dispatchMessage("after-close");
 
     expect(received).toHaveLength(0);
   });
 
-  it('is idempotent — calling close() twice does not throw', () => {
+  it("is idempotent — calling close() twice does not throw", () => {
     const transport = new PostMessageIframeDuplexTransport();
     expect(() => {
       transport.close();

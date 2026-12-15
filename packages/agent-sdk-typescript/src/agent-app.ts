@@ -30,6 +30,11 @@ import {
   FromServer,
   Message,
   PushTrackableUpdate,
+  RegisterRq,
+  IntegrationInstanceSpecs,
+  EndpointHealth,
+  InvalidateCapabilities,
+  DeviceCapabilities,
 } from '@awarevue/api-types';
 import { AccessChangeContext, Agent, RunContext } from './agent';
 import { createValidator } from './default-validator';
@@ -49,14 +54,86 @@ export type DeviceActivity =
   // ???
   | Omit<PushTrackableUpdate, 'provider'>;
 
-export type AgentOptions = {
-  providers: Record<string, ProviderSpecs>;
-  accessControlProviders?: Record<string, AccessControlCapabilityReport>;
+/**
+ * Health of an endpoint declared in `instance.endpoints` (sent as is), or of
+ * a device: its own link, e.g. a controller being online (`provider` is
+ * added by the SDK). Fire-and-forget.
+ */
+export type EndpointHealthActivity =
+  | Extract<EndpointHealth, { endpointId: string }>
+  | Omit<Extract<EndpointHealth, { foreignRef: string }>, 'provider'>;
+
+/**
+ * Notice that a device's capabilities may have changed; the platform then
+ * sends `get-capabilities` for it. `provider` is added by the SDK.
+ */
+export type CapabilityInvalidation = Omit<InvalidateCapabilities, 'provider'>;
+
+/** Everything an agent can emit from `run$` */
+export type AgentActivity =
+  | DeviceActivity
+  | EndpointHealthActivity
+  | CapabilityInvalidation;
+
+/** Adds the namespace to every activity that carries one */
+const toWire = (activity: AgentActivity, provider: string): FromAgent =>
+  'endpointId' in activity ? activity : { ...activity, provider };
+
+type AgentOptionsBase = {
   agentId: string;
   replyTimeout?: number;
   testerCliTags?: string[]; // Optional tags to include in the tester CLI for this agent, used for filtering which agents to run in tests
   transport: DuplexTransport<Message<FromServer>, Message<FromAgent>>;
 };
+
+/**
+ * Options of an agent that registers `providers` (legacy). If `providers`
+ * has a single key, that key is the device namespace.
+ */
+export type LegacyAgentOptions = AgentOptionsBase & {
+  providers: Record<string, ProviderSpecs>;
+  accessControlProviders?: Record<string, AccessControlCapabilityReport>;
+  instance?: never;
+};
+
+/**
+ * Options of an agent that serves one integration instance. The agent ID is
+ * the device namespace: the `provider` of every message of this agent.
+ */
+export type InstanceAgentOptions = AgentOptionsBase & {
+  /** The instance: kind, config specs and the endpoint graph with its claims */
+  instance: IntegrationInstanceSpecs;
+  /** Access control capabilities, registered under the agent ID */
+  accessControl?: AccessControlCapabilityReport;
+  providers?: never;
+  accessControlProviders?: never;
+};
+
+export type AgentOptions = LegacyAgentOptions | InstanceAgentOptions;
+
+/** `Omit` applied to each member of a union, so the union is kept */
+export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
+/** The `register` payload an agent with these options sends */
+const registerPayload = (options: AgentOptions): RegisterRq =>
+  options.instance
+    ? {
+        kind: 'register',
+        providers: {},
+        instance: options.instance,
+        accessControlProviders: options.accessControl
+          ? { [options.agentId]: options.accessControl }
+          : undefined,
+        testerCliTags: options.testerCliTags,
+      }
+    : {
+        kind: 'register',
+        providers: options.providers,
+        accessControlProviders: options.accessControlProviders,
+        testerCliTags: options.testerCliTags,
+      };
 
 export class AgentApp {
   private readonly protocol: AgentProtocol<'agent'>;
@@ -145,14 +222,13 @@ export class AgentApp {
           return of(null).pipe(
             delay(1000),
             mergeMap(() =>
-              this.agent.run$(context).pipe(
-                tap((message) =>
-                  this.protocol.send({
-                    ...message,
-                    provider: context.provider,
-                  }),
+              this.agent
+                .run$(context)
+                .pipe(
+                  tap((activity) =>
+                    this.protocol.send(toWire(activity, context.provider)),
+                  ),
                 ),
-              ),
             ),
           );
         }
@@ -208,6 +284,39 @@ export class AgentApp {
                 result,
               })),
             );
+
+          case 'get-capabilities': {
+            const getCapabilities$ = this.agent.getCapabilities$;
+            const capabilities$: Observable<DeviceCapabilities> =
+              getCapabilities$
+                ? getCapabilities$(context, message).pipe(
+                    // completing without emitting means not supported
+                    throwIfEmpty(
+                      () =>
+                        new AgentError(
+                          `Agent ${context.provider} does not report capabilities of device ${message.device.foreignRef}`,
+                          'NOT_SUPPORTED',
+                        ),
+                    ),
+                  )
+                : throwError(
+                    () =>
+                      new AgentError(
+                        `Agent ${context.provider} does not support device capabilities`,
+                        'NOT_SUPPORTED',
+                      ),
+                  );
+            return capabilities$.pipe(
+              this.handleResponse$(message.id, (capabilities) => ({
+                kind: 'get-capabilities-rs' as const,
+                requestId: message.id,
+                commands: capabilities.commands,
+                queries: capabilities.queries,
+                events: capabilities.events,
+                stateProps: capabilities.stateProps,
+              })),
+            );
+          }
 
           case 'push-file':
             if (!this.agent.pushFile) {
@@ -342,12 +451,7 @@ export class AgentApp {
       switchMap((connected) =>
         connected
           ? this.protocol
-              .getReply$({
-                kind: 'register' as const,
-                providers: this.options.providers,
-                accessControlProviders: this.options.accessControlProviders,
-                testerCliTags: this.options.testerCliTags,
-              })
+              .getReply$(registerPayload(this.options))
               .pipe(retry({ delay: 3000 }))
           : EMPTY,
       ),

@@ -11,9 +11,11 @@ import {
   QueryRq,
   PushFile,
   ExternalObjectProps,
+  GetCapabilitiesRq,
+  DeviceCapabilities,
 } from '@awarevue/api-types';
 import { Observable } from 'rxjs';
-import { DeviceActivity } from './agent-app';
+import { AgentActivity } from './agent-app';
 import { AgentProgressMessage } from './agent-error';
 
 export type Context = {
@@ -48,12 +50,27 @@ export interface Agent {
     context: Context,
   ) => Observable<ValidateProviderConfigRs['issues']>;
   getDevicesAndRelations$: (context: Context) => Observable<DeviceDiscoveryDto>;
-  run$: (context: RunContext) => Observable<DeviceActivity>;
+  /**
+   * Runs the provider after it starts: emits device state, events and
+   * trackable updates, and (agents that register an `instance`) endpoint
+   * and device health and capability invalidations.
+   */
+  run$: (context: RunContext) => Observable<AgentActivity>;
   runCommand$: (
     context: RunCommandContext,
     command: RunCommandRq,
   ) => Observable<unknown | AgentProgressMessage>;
   getResult$?: (context: Context, query: QueryRq) => Observable<unknown>;
+  /**
+   * What a device supports, asked by the platform after an
+   * `invalidate-capabilities`. Answered while the provider runs. When not
+   * implemented, or when it completes without emitting, the agent replies
+   * `error-rs` with code `NOT_SUPPORTED`.
+   */
+  getCapabilities$?: (
+    context: RunCommandContext,
+    request: GetCapabilitiesRq,
+  ) => Observable<DeviceCapabilities>;
   validateAccessChange$?: (
     context: AccessChangeContext,
     change: AccessValidateChangeRq,

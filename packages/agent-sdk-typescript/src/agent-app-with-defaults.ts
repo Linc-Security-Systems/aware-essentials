@@ -1,12 +1,15 @@
 import { FromAgent, FromServer, Message } from '@awarevue/api-types';
 import { Agent } from './agent';
-import { AgentApp, AgentOptions } from './agent-app';
+import { AgentApp, AgentOptions, DistributiveOmit } from './agent-app';
 import { LoggingDuplexTransport } from './transports/logging';
 import { WsDuplexTransport } from './transports/ws';
 import { DuplexTransport } from './transport_types';
 import { WsJsonEncoder } from './transports/ws-json-encoder';
 
-export type AgentAppWithDefaultsOptions = Omit<AgentOptions, 'transport'> & {
+export type AgentAppWithDefaultsOptions = DistributiveOmit<
+  AgentOptions,
+  'transport'
+> & {
   url: string;
   apiKey: string;
   transport?: DuplexTransport<Message<FromServer>, Message<FromAgent>>;

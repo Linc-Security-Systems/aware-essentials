@@ -15,11 +15,14 @@ import {
   getAgentMessageIssues,
 } from "@awarevue/api-types";
 import { InMemoryHub, AgentProtocol } from "@awarevue/agent-sdk";
+import { Observable } from "rxjs";
 import { WsServerDuplexTransport } from "./ws-server-transport";
 import { CLI_OPTIONS, CLIOptions } from "./cli-options";
 
 export interface ConnectedAgent {
   protocol: AgentProtocol<"server">;
+  /** Every message the agent sends on this connection */
+  messages$: Observable<Message<FromAgent>>;
   registerPayload: Message<RegisterRq>;
   peerId: string;
 }
@@ -140,12 +143,16 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
       requestId: registerMsg.id,
     } as FromServer);
 
+    const registered = registerMsg.instance
+      ? `instance of kind: ${registerMsg.instance.kind}`
+      : `providers: ${Object.keys(registerMsg.providers).join(", ")}`;
     this.logger.debug(
-      `Agent '${agentId}' registered (peer: ${peer}, providers: ${Object.keys(registerMsg.providers).join(", ")})`,
+      `Agent '${agentId}' registered (peer: ${peer}, ${registered})`,
     );
 
     return {
       protocol,
+      messages$: conn.messages$,
       registerPayload: registerMsg,
       peerId: peer,
     };

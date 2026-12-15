@@ -67,8 +67,8 @@ const s: Scenario = {
       ctx.log(`Working config: no issues`);
     }
 
-    const schema = (ctx.registerPayload.providers[ctx.provider]?.configSchema ??
-      {}) as JsonSchema;
+    // the config specs of the registered instance or legacy provider
+    const schema = (ctx.target.specs.configSchema ?? {}) as JsonSchema;
 
     const requiredKey = (schema.required ?? []).find((k) => k in ctx.config);
     if (requiredKey) {

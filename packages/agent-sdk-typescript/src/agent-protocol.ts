@@ -17,6 +17,7 @@ import {
   Observable,
 } from 'rxjs';
 import { AGENT_PROTOCOL_VERSION } from './constants';
+import { AgentError } from './agent-error';
 
 export type Direction = 'server' | 'agent';
 
@@ -88,12 +89,11 @@ export class AgentProtocol<D extends Direction> {
         mergeMap((message) => {
           // if the agent responded with an error message related to our request, throw an error to fail the stream
           if (message.kind === 'error-rs') {
-            const error = message.error;
-            return throwError(
-              () =>
-                new Error(
-                  `Server failed to process message ${payload.kind}: ${error}`,
-                ),
+            const text = `Server failed to process message ${payload.kind}: ${message.error}`;
+            const code = message.code;
+            // keep the error code (e.g. NOT_SUPPORTED) when the peer gave one
+            return throwError(() =>
+              code ? new AgentError(text, code) : new Error(text),
             );
           }
           return of(message);

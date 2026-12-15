@@ -1,4 +1,8 @@
 import { sDeviceDiscoveryDto } from '../../objects/device/device-import';
+import {
+  sDeviceType,
+  sForeignDeviceInfo,
+} from '../../objects/device/any-device';
 import { z } from 'zod';
 import { sAssignedCredential } from '../rest';
 import { sAgentDeviceInfo } from '../../primitives';
@@ -53,6 +57,144 @@ export const sErrorPayload = sResponsePayload(
   }),
 );
 
+// INTEGRATION INSTANCE, ENDPOINTS AND CAPABILITY CLAIMS
+
+export const sCapabilityClaimFilter = z
+  .object({
+    deviceTypes: z
+      .array(sDeviceType)
+      .optional()
+      .describe('Device types the claim applies to; omitted = any type'),
+    provider: z
+      .string()
+      .nonempty()
+      .optional()
+      .describe('Device namespace the claim applies to; omitted = any'),
+    facets: z
+      .array(z.string().nonempty())
+      .optional()
+      .describe(
+        'providerMetadata keys that must all be present on the device; omitted = no requirement',
+      ),
+  })
+  .describe('Selects the devices a capability claim applies to');
+
+export const sCapabilityClaim = z
+  .object({
+    filter: sCapabilityClaimFilter,
+    commands: z
+      .array(z.string().nonempty())
+      .optional()
+      .describe('Commands claimed for matching devices; omitted = none'),
+    queries: z
+      .array(z.string().nonempty())
+      .optional()
+      .describe('Queries claimed for matching devices; omitted = none'),
+    events: z
+      .array(z.string().nonempty())
+      .optional()
+      .describe('Events claimed for matching devices; omitted = none'),
+    stateProps: z
+      .array(z.string().nonempty())
+      .optional()
+      .describe(
+        'State properties claimed for matching devices; omitted = none',
+      ),
+  })
+  .describe(
+    'Capabilities an endpoint provides for the devices matched by its filter. There is no "all" wildcard: omitted lists mean none',
+  );
+
+export const sAgentEndpoint = z
+  .object({
+    id: z
+      .string()
+      .nonempty()
+      .describe('Endpoint ID, unique within the instance'),
+    dependsOn: z
+      .array(z.string().nonempty())
+      .describe(
+        'IDs of declared endpoints this endpoint depends on. Empty = depends only on the agent connection, which the platform adds implicitly and agents never declare',
+      ),
+    claims: z
+      .array(sCapabilityClaim)
+      .describe('Capabilities that depend on this endpoint being healthy'),
+  })
+  .describe(
+    'A reachable dependency of the integration (e.g. a controller or server) and the capabilities that rely on it',
+  );
+
+const endpointGraphIssues = (
+  endpoints: { id: string; dependsOn: string[] }[],
+): { path: (string | number)[]; message: string }[] => {
+  const issues: { path: (string | number)[]; message: string }[] = [];
+  const firstIndexById = new Map<string, number>();
+  endpoints.forEach((endpoint, i) => {
+    if (firstIndexById.has(endpoint.id)) {
+      issues.push({
+        path: ['endpoints', i, 'id'],
+        message: `Duplicate endpoint ID '${endpoint.id}'`,
+      });
+    } else {
+      firstIndexById.set(endpoint.id, i);
+    }
+  });
+  endpoints.forEach((endpoint, i) => {
+    endpoint.dependsOn.forEach((dep, j) => {
+      if (!firstIndexById.has(dep)) {
+        issues.push({
+          path: ['endpoints', i, 'dependsOn', j],
+          message: `Endpoint '${endpoint.id}' depends on undeclared endpoint '${dep}'`,
+        });
+      }
+    });
+  });
+  // cycle detection (depth-first), over declared references only
+  const state = new Map<string, 'visiting' | 'done'>();
+  const visit = (id: string, trail: string[]): void => {
+    const current = state.get(id);
+    if (current === 'done') return;
+    if (current === 'visiting') {
+      const cycle = [...trail.slice(trail.indexOf(id)), id];
+      issues.push({
+        path: ['endpoints', firstIndexById.get(id) ?? 0, 'dependsOn'],
+        message: `Endpoint dependency cycle: ${cycle.join(' -> ')}`,
+      });
+      return;
+    }
+    state.set(id, 'visiting');
+    const index = firstIndexById.get(id);
+    const deps = index === undefined ? [] : endpoints[index].dependsOn;
+    for (const dep of deps) {
+      if (firstIndexById.has(dep)) visit(dep, [...trail, id]);
+    }
+    state.set(id, 'done');
+  };
+  for (const id of firstIndexById.keys()) visit(id, []);
+  return issues;
+};
+
+export const sIntegrationInstanceSpecs = sProviderSpecs
+  .extend({
+    kind: z
+      .string()
+      .nonempty()
+      .describe('Integration technology (e.g. "paxton")'),
+    endpoints: z
+      .array(sAgentEndpoint)
+      .describe(
+        'Endpoint dependency graph. Must be a DAG: unique IDs, `dependsOn` references declared endpoints only, no cycles',
+      ),
+  })
+  .superRefine((instance, ctx) => {
+    for (const issue of endpointGraphIssues(instance.endpoints)) {
+      ctx.addIssue({ code: 'custom', ...issue });
+    }
+  })
+  .describe(
+    'The integration instance an agent serves, with its endpoint dependency graph and capability claims',
+  );
+
 // REGISTER
 
 export const sRegisterRq = z.object({
@@ -60,11 +202,19 @@ export const sRegisterRq = z.object({
   providers: z
     .record(z.string(), sProviderSpecs)
     .describe(
-      'Map of providers and their specs, ones that the agent can handle',
+      'Map of providers and their specs, ones that the agent can handle. `{}` when `instance` is present',
+    ),
+  instance: sIntegrationInstanceSpecs
+    .optional()
+    .describe(
+      'The integration instance this agent serves. When present, `providers` is `{}` and the agent ID (`from`) is the device namespace: the `provider` value in all other messages for this agent',
     ),
   accessControlProviders: z
     .record(z.string(), sAccessControlCapabilityReport)
-    .optional(),
+    .optional()
+    .describe(
+      'Access control capabilities by provider; keyed by the agent ID when `instance` is present',
+    ),
   testerCliTags: z.array(z.string().nonempty()).optional(),
 });
 
@@ -178,6 +328,74 @@ export const sQueryRs = sResponsePayload(
     result: z.unknown().describe('Query result, depends on the query type'),
   }),
 ).describe('Response for a query');
+
+// ENDPOINT HEALTH
+
+export const sEndpointHealth = z
+  .union([
+    z.object({
+      kind: z.literal('endpoint-health'),
+      endpointId: z
+        .string()
+        .nonempty()
+        .describe(
+          'ID of an endpoint declared in `register.instance.endpoints`',
+        ),
+      healthy: z
+        .boolean()
+        .describe('Whether the endpoint is reachable/working'),
+    }),
+    z.object({
+      kind: z.literal('endpoint-health'),
+      provider: z.string().nonempty().describe('Device namespace'),
+      foreignRef: z.string().nonempty().describe('Device foreign reference'),
+      healthy: z
+        .boolean()
+        .describe(
+          "Whether the device's own link is up (e.g. controller online)",
+        ),
+    }),
+  ])
+  .describe(
+    'Report of a health change of a declared endpoint or of a device (a device is the last endpoint in the chain). Fire-and-forget, no response',
+  );
+
+// DEVICE CAPABILITIES
+
+export const sInvalidateCapabilities = z
+  .object({
+    kind: z.literal('invalidate-capabilities'),
+    provider: z.string().nonempty(),
+    foreignRef: z.string().nonempty(),
+  })
+  .describe(
+    "Notice that a device's capabilities changed and should be fetched again with `get-capabilities` (fire-and-forget, no response)",
+  );
+
+export const sGetCapabilitiesRq = z
+  .object({
+    kind: z.literal('get-capabilities'),
+    device: sForeignDeviceInfo.pick({
+      provider: true,
+      foreignRef: true,
+      providerMetadata: true,
+    }),
+  })
+  .describe('Request for the capabilities a device supports');
+
+export const sDeviceCapabilities = z
+  .object({
+    commands: z.array(z.string().nonempty()),
+    queries: z.array(z.string().nonempty()),
+    events: z.array(z.string().nonempty()),
+    stateProps: z.array(z.string().nonempty()),
+  })
+  .describe('What a device supports');
+
+export const sGetCapabilitiesRs = sResponsePayload(
+  z.literal('get-capabilities-rs'),
+  sDeviceCapabilities,
+).describe('Response with the capabilities a device supports');
 
 // PROGRESS UPDATE
 
@@ -607,6 +825,18 @@ export type DescribeObjectRq = z.infer<typeof sDescribeObjectRq>;
 export type DescribeObjectRs = z.infer<typeof sDescribeObjectRs>;
 export type AccessAbortChange = z.infer<typeof sAbortChange>;
 
+export type CapabilityClaimFilter = z.infer<typeof sCapabilityClaimFilter>;
+export type CapabilityClaim = z.infer<typeof sCapabilityClaim>;
+export type AgentEndpoint = z.infer<typeof sAgentEndpoint>;
+export type IntegrationInstanceSpecs = z.infer<
+  typeof sIntegrationInstanceSpecs
+>;
+export type EndpointHealth = z.infer<typeof sEndpointHealth>;
+export type InvalidateCapabilities = z.infer<typeof sInvalidateCapabilities>;
+export type GetCapabilitiesRq = z.infer<typeof sGetCapabilitiesRq>;
+export type GetCapabilitiesRs = z.infer<typeof sGetCapabilitiesRs>;
+export type DeviceCapabilities = z.infer<typeof sDeviceCapabilities>;
+
 export type ConfigurationIssue = z.infer<typeof sConfigurationIssue>;
 
 export type AccessRefMap = z.infer<typeof sRefMap>;
@@ -643,6 +873,10 @@ export type PayloadByKind = {
   'describe-object-rs': DescribeObjectRs;
   'error-rs': ErrorPayload;
   'trackable-update': PushTrackableUpdate;
+  'endpoint-health': EndpointHealth;
+  'invalidate-capabilities': InvalidateCapabilities;
+  'get-capabilities': GetCapabilitiesRq;
+  'get-capabilities-rs': GetCapabilitiesRs;
 };
 
 export type FromAgent =
@@ -662,7 +896,10 @@ export type FromAgent =
   | AccessValidateChangeRs
   | AccessApplyChangeRs
   | AccessApplyChangeProgress
-  | DescribeObjectRs;
+  | DescribeObjectRs
+  | EndpointHealth
+  | InvalidateCapabilities
+  | GetCapabilitiesRs;
 
 export type FromServer =
   | ErrorPayload
@@ -679,7 +916,8 @@ export type FromServer =
   | AccessValidateChangeRq
   | AccessApplyChange
   | AccessAbortChange
-  | DescribeObjectRq;
+  | DescribeObjectRq
+  | GetCapabilitiesRq;
 
 export type AnyPayload = FromAgent | FromServer;
 
@@ -701,6 +939,9 @@ const fromAgentSchemaByKind = {
   'apply-change-progress': sApplyChangeProgress,
   'describe-object-rs': sDescribeObjectRs,
   'error-rs': sErrorPayload,
+  'endpoint-health': sEndpointHealth,
+  'invalidate-capabilities': sInvalidateCapabilities,
+  'get-capabilities-rs': sGetCapabilitiesRs,
 };
 
 export const ReplyKindByRequestKind = {
@@ -716,6 +957,7 @@ export const ReplyKindByRequestKind = {
   'validate-change': 'validate-change-rs',
   'apply-change': 'apply-change-rs',
   'describe-object': 'describe-object-rs',
+  'get-capabilities': 'get-capabilities-rs',
 } satisfies Partial<
   Record<(FromServer | FromAgent)['kind'], (FromServer | FromAgent)['kind']>
 >;
