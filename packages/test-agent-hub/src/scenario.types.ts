@@ -10,6 +10,7 @@ import {
   Outbound,
   ResponseKind,
 } from "@awarevue/agent-sdk";
+import { AgentTarget } from "./helpers/target";
 
 // for agents that support describe-object, we use this tag to mark scenarios that rely on it
 export const TAG_ACCESS_PROPS = "access-props";
@@ -18,6 +19,8 @@ export const TAG_LIFECYCLE = "lifecycle";
 export const TAG_DEVICES = "devices";
 export const TAG_ACCESS = "access";
 export const TAG_DOORS = "doors";
+// the capability model: instance, endpoints, claims, health
+export const TAG_CAPABILITIES = "capabilities";
 
 export const ALL_TAGS = [
   TAG_CORE,
@@ -26,6 +29,7 @@ export const ALL_TAGS = [
   TAG_ACCESS,
   TAG_ACCESS_PROPS,
   TAG_DOORS,
+  TAG_CAPABILITIES,
 ] as const;
 
 /* ---------------------------------------------------------------- */
@@ -164,7 +168,16 @@ export interface ScenarioContext {
    */
   deviceState: DeviceStateStore;
 
-  /** Chosen provider name for this run */
+  /**
+   * What the run targets: the registered instance (namespace = agent ID) or,
+   * for a legacy agent, its first provider. Holds the config specs.
+   */
+  target: AgentTarget;
+
+  /**
+   * The namespace for this run (`target.namespace`): sent as `provider` in
+   * requests, and expected in every message that carries a `provider`
+   */
   provider: string;
 
   /** Provider config to send with start */

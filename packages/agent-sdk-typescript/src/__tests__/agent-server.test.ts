@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { firstValueFrom, timeout, filter } from 'rxjs';
+import { delay, firstValueFrom, lastValueFrom, timeout, filter } from 'rxjs';
 import { FromAgent, FromServer, Message } from '@awarevue/api-types';
-import { AgentServer } from '../agent-server';
+import { AgentServer, OnRegisterEventArgs } from '../agent-server';
 import { InMemoryHub } from '../hubs/in-memory';
 import { AGENT_PROTOCOL_VERSION } from '../constants';
 import { createTransportPair } from './in-memory-transport';
@@ -353,6 +353,138 @@ describe('AgentServer', () => {
       expect(emitted.peer).toBe(42);
       expect(emitted.agentId).toBe('stream-agent');
       expect(emitted.msg.kind).toBe('register');
+    });
+  });
+
+  // ── capability model (no AgentServer change needed) ───────────────
+
+  describe('capability model messages', () => {
+    const instance = {
+      kind: 'acme',
+      title: 'ACME',
+      configSchema: {},
+      configDefault: {},
+      endpoints: [{ id: 'api', dependsOn: [], claims: [] }],
+    };
+
+    it('passes the registered instance to onRegister', async () => {
+      const seen: OnRegisterEventArgs[] = [];
+      server = new AgentServer(hub, {
+        onRegister: (args) => {
+          seen.push(args);
+          args.accept();
+        },
+      });
+      server.init();
+
+      const agent = connectAgent(hub, 1);
+      await sendAndAwait(
+        agent,
+        envelope('acme-site-1', { kind: 'register', providers: {}, instance }),
+        'register-rs',
+      );
+
+      expect(seen).toHaveLength(1);
+      expect(seen[0].agentId).toBe('acme-site-1');
+      expect(seen[0].providers).toEqual({});
+      expect(seen[0].instance).toEqual(instance);
+    });
+
+    it('passes endpoint-health and invalidate-capabilities through messages$', async () => {
+      server = new AgentServer(hub, {
+        onRegister: ({ accept }) => accept(),
+      });
+      server.init();
+
+      const agent = connectAgent(hub, 1);
+      await sendAndAwait(
+        agent,
+        envelope('acme-site-1', { kind: 'register', providers: {}, instance }),
+        'register-rs',
+      );
+
+      const kinds: string[] = [];
+      const sub = server.messages$.subscribe(({ msg }) => kinds.push(msg.kind));
+      agent.send(
+        envelope('acme-site-1', {
+          kind: 'endpoint-health',
+          endpointId: 'api',
+          healthy: true,
+        }),
+      );
+      agent.send(
+        envelope('acme-site-1', {
+          kind: 'endpoint-health',
+          provider: 'acme-site-1',
+          foreignRef: 'door-1',
+          healthy: false,
+        }),
+      );
+      agent.send(
+        envelope('acme-site-1', {
+          kind: 'invalidate-capabilities',
+          provider: 'acme-site-1',
+          foreignRef: 'door-1',
+        }),
+      );
+      sub.unsubscribe();
+
+      expect(kinds).toEqual([
+        'endpoint-health',
+        'endpoint-health',
+        'invalidate-capabilities',
+      ]);
+    });
+
+    it('sends get-capabilities and resolves with get-capabilities-rs', async () => {
+      server = new AgentServer(hub, {
+        onRegister: ({ accept }) => accept(),
+      });
+      server.init();
+
+      const agent = connectAgent(hub, 1);
+      await sendAndAwait(
+        agent,
+        envelope('acme-site-1', { kind: 'register', providers: {}, instance }),
+        'register-rs',
+      );
+
+      // answer get-capabilities like an agent would, asynchronously as a
+      // real transport does (getReply$ listens only after sending)
+      agent.messages$
+        .pipe(
+          filter((m) => m.kind === 'get-capabilities'),
+          delay(0),
+        )
+        .subscribe((m) =>
+          agent.send(
+            envelope('acme-site-1', {
+              kind: 'get-capabilities-rs',
+              requestId: m.id,
+              commands: ['door.release'],
+              queries: [],
+              events: [],
+              stateProps: ['locked'],
+            }),
+          ),
+        );
+
+      const sender = server.getAgentSender('acme-site-1');
+      if (!sender) throw new Error('agent sender not found');
+      const reply = await lastValueFrom(
+        sender.getReply$({
+          kind: 'get-capabilities',
+          device: {
+            provider: 'acme-site-1',
+            foreignRef: 'door-1',
+            providerMetadata: {},
+          },
+        }),
+      );
+
+      expect(reply.kind).toBe('get-capabilities-rs');
+      expect(reply.commands).toEqual(['door.release']);
+      expect(reply.stateProps).toEqual(['locked']);
     });
   });
 

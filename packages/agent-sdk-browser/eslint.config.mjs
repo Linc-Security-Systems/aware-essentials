@@ -32,7 +32,7 @@ export default defineConfig([globalIgnores(["**/.eslintrc.js"]), {
         sourceType: "module",
 
         parserOptions: {
-            project: "tsconfig.json",
+            project: "tsconfig.eslint.json",
             tsconfigRootDir: __dirname,
         },
     },

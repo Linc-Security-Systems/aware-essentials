@@ -70,6 +70,27 @@ const app = createBrowserAgentApp(myAgent, {
 app.start();
 ```
 
+An agent that serves an integration instance passes `instance` instead of `providers`; its `agentId` is then the device namespace. See "Integration instances" in the `@awarevue/agent-sdk` README for endpoints, health reporting and `getCapabilities$`.
+
+```ts
+const app = createBrowserAgentApp(myAgent, {
+  agentId: 'smart-lock-site-1', // the device namespace
+  instance: {
+    kind: 'smart-lock',
+    title: 'Smart lock cloud',
+    configSchema: {},
+    configDefault: {},
+    endpoints: [
+      {
+        id: 'cloud',
+        dependsOn: [],
+        claims: [{ filter: { deviceTypes: ['door'] }, commands: ['door.unlock'], stateProps: ['locked'] }],
+      },
+    ],
+  },
+});
+```
+
 ## Example 2 — Host page managing multiple iframe agents
 
 Use `PostMessageHostDuplexTransport` (one per iframe), wire each into an `InMemoryHub`, then attach an `AgentServer` — the same server-side setup used with WebSocket agents.
@@ -183,7 +204,7 @@ Convenience factory. Mirrors `createAgentApp` from the core SDK.
 createBrowserAgentApp(agent: Agent, options: BrowserAgentAppOptions): AgentApp
 ```
 
-`BrowserAgentAppOptions` extends `AgentOptions` (minus `transport`) with:
+`BrowserAgentAppOptions` is `AgentOptions` minus `transport`, for either shape: legacy (`providers`, `accessControlProviders`) or instance (`instance`, `accessControl`). It adds:
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
